@@ -1,82 +1,65 @@
+import json
+
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-app = FastAPI()
+from openai import OpenAI
+from dotenv import load_dotenv
 
 
-# Job Application Model
-class JobApplication(BaseModel):
-    company: str = Field(min_length=1)
-    position: str = Field(min_length=1)
-    status: str = "Applied"
-    salary: int | None = Field(default=None, ge=0)
+from pydantic import BaseModel, Field
 
 
-# Store job applications
-job_applications = []
+class CandidateAnalysis(BaseModel):
+    name: str
+    skills: list[str]
+    experience_years: int = Field(ge=0)
+    recommendation: str
 
 
-# Create a new job application
-@app.post("/applications", status_code=201)
-def create_applications(jobapplication: JobApplication):
+def main():
+    load_dotenv()
 
-    new_job_application = {
-        "id": max((a["id"] for a in job_applications), default=-1) + 1,
-        "company": jobapplication.company,
-        "position": jobapplication.position,
-        "status": jobapplication.status,
-        "salary": jobapplication.salary,
-    }
-
-    job_applications.append(new_job_application)
-
-    return new_job_application
-
-
-# Get all job applications
-@app.get("/applications")
-def get_applications():
-    return job_applications
-
-
-# Get a specific job application
-@app.get("/applications/{application_id}")
-def get_application(application_id: int):
-
-    for application in job_applications:
-        if application["id"] == application_id:
-            return application
-
-    raise HTTPException(
-        status_code=404,
-        detail="Application not found"
+    client = OpenAI()
+    response = client.responses.create(
+    model="gpt-6-luna",
+    input="Explain what a REST API is in two sentences."
     )
 
+    print(response.output_text)
 
-# Replace an existing job application
-@app.put("/applications/{application_id}")
-def put_applications(application_id: int, jobapplication: JobApplication):
-
-    for index, application in enumerate(job_applications):
-
-        if application["id"] == application_id:
-
-            updated_application = {
-                "id": application_id,
-                **jobapplication.model_dump()
-            }
-
-            job_applications[index] = updated_application
-
-            return updated_application
-
-    raise HTTPException(
-        status_code=404,
-        detail="Application not found"
+def ask_ai(question: str):
+    client = OpenAI()
+    response = client.responses.create(
+    model="gpt-6-luna",
+    input=question
     )
+
+def summarize_text(text: str) -> str:
+    load_dotenv()
+    client = OpenAI()
+
+    response = client.responses.create(
+    model="gpt-6-luna",
+    input=f"summarize this text: {text}"
+    )
+
+    print(response.output_text)
+    return response.output_text
+
+def analyze_candidate(resume: str) -> CandidateAnalysis:
+    load_dotenv()
+    client = OpenAI()
+
+    response = client.responses.create(
+        model="gpt-6-luna",
+        input=f"analyze this candidate. Make your response into a json format with name: str, skills: List[str], experience_years: int, and recommendation: str: {resume}"
+    )
+    print(response.output_text)
+    candidate = json.loads(response.output_text)
+    returnn = CandidateAnalysis(name=candidate["name"], skills=list(candidate["skills"]), experience_years=int("experience_years"), recommendation=candidate["recommendation"] )
+    return returnn
 
 
 if __name__ == "__main__":
-    import uvicorn
-
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    analyze_candidate("name = Alex, skills['Python', 'JavaScript', 'Java'], experience_years=4, recommendation='Python, FastAPI')")
